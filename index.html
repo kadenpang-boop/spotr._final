@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>spotr. — Facility Console</title>
+<link rel="icon" type="image/png" href="assets/favicon.png" />
+<link rel="apple-touch-icon" href="assets/favicon.png" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- Ambient falling-icon layer (populated by app.js, masked top & bottom) -->
+  <div id="iconField" aria-hidden="true"></div>
+
+  <header>
+    <div class="brand">
+      <span class="brand-logo" role="img" aria-label="spotr."></span>
+      <small>Rack Monitoring · Facility Console</small>
+    </div>
+    <div class="head-right">
+      <div class="head-tools">
+        <span class="occ-chip" id="occBench">BENCH <b>0</b>/3 ACTIVE</span>
+        <span class="occ-chip" id="occSquat">SQUAT <b>0</b>/3 ACTIVE</span>
+        <span class="clock" id="clock">--:--:--</span>
+      </div>
+      <nav class="tabs">
+        <button class="tab active" data-view="bench">Bench Press</button>
+        <button class="tab" data-view="squat">Squat Rack</button>
+        <button class="tab" data-view="alerts">Alert Log <span class="tab-badge" id="alertBadge" hidden>0</span></button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- TAB 1 — BENCH PRESS -->
+    <section class="view active" id="view-bench">
+      <div class="view-title">Bench Press · Live Station Status</div>
+      <div class="grid" id="grid-bench"></div>
+    </section>
+
+    <!-- TAB 2 — SQUAT RACK -->
+    <section class="view" id="view-squat">
+      <div class="view-title">Squat Rack · Live Station Status</div>
+      <div class="grid" id="grid-squat"></div>
+    </section>
+
+    <!-- TAB 3 — ALERT LOG -->
+    <section class="view" id="view-alerts">
+      <div class="view-title">Alert Log</div>
+      <div class="log-tools">
+        <div class="chips" id="logFilters">
+          <button class="chip active" data-filter="all">All</button>
+          <button class="chip" data-filter="bench">Bench</button>
+          <button class="chip" data-filter="squat">Squat</button>
+        </div>
+        <span class="log-count" id="logCount"></span>
+        <button class="ghost-btn danger" id="clearLog">Clear All</button>
+      </div>
+      <div class="log" id="log">
+        <div class="log-empty" id="logEmpty">No alerts yet — station events will appear here as sensors report activity.</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sensor simulator — stands in for the motion sensors until hardware arrives.
+       It talks to the app exclusively through window.SpotrSensors (see app.js),
+       so the real sensor firmware can call the exact same API. -->
+  <aside id="sim">
+    <button id="simToggle" class="sim-head" type="button">
+      <span class="sim-title">Sensor Simulator · awaiting hardware</span>
+      <span class="sim-caret">▾</span>
+    </button>
+    <div class="sim-body" id="simBody">
+      <select id="simStation" aria-label="Station"></select>
+      <div class="btns">
+        <button id="simPulse">Motion Pulse</button>
+        <button id="simAuto">Start Auto Reps</button>
+      </div>
+      <label class="sim-row">
+        <span>Auto-idle after</span>
+        <select id="simTimeout">
+          <option value="300000" selected>5 min (production)</option>
+          <option value="30000">30 s (demo)</option>
+          <option value="10000">10 s (demo)</option>
+        </select>
+      </label>
+
+      <!-- Signal Lab: replay a recorded capture through the hazard
+           detector — temporary stand-in for live sensor data -->
+      <div class="lab-divider">Signal Lab · replay sensor capture</div>
+      <select id="labScenario" aria-label="Scenario"></select>
+      <label class="sim-row">
+        <span>Replay speed</span>
+        <select id="labSpeed">
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+      </label>
+      <div class="btns">
+        <button id="labStream">Stream to Station</button>
+        <label class="file-btn" for="labFile">Load CSV…</label>
+        <input type="file" id="labFile" accept=".csv,text/csv" hidden />
+      </div>
+      <div class="lab-readout" id="labReadout" hidden>
+        <div class="ro"><span data-cell="v">–</span><label>v m/s</label></div>
+        <div class="ro"><span data-cell="med">–</span><label>median</label></div>
+        <div class="ro"><span data-cell="mad">–</span><label>MAD</label></div>
+        <div class="ro"><span data-cell="z">–</span><label>robust z</label></div>
+      </div>
+      <div class="lab-progress" id="labProgress" hidden><div></div></div>
+
+      <!-- Pi Sensor Bridge: live hardware feed (see bridge.js + pi/).
+           Samples run the same robust-z → Gemini → voice pipeline as
+           the lab; Pi-declared alerts are announced with de-dup. -->
+      <div class="lab-divider">Pi Sensor Bridge · live hardware</div>
+      <label class="sim-row">
+        <span>Transport</span>
+        <select id="brTransport">
+          <option value="ws" selected>Wi-Fi · WebSocket</option>
+          <option value="serial">USB Serial (Pico)</option>
+        </select>
+      </label>
+      <input type="text" id="brAddr" placeholder="ws://raspberrypi.local:8765"
+             spellcheck="false" autocomplete="off" aria-label="Pi WebSocket address" />
+      <div class="btns one">
+        <button id="brConnect">Connect Pi</button>
+      </div>
+      <div class="br-status"><span class="br-dot" id="brDot" data-state="off"></span><span id="brStatusText">disconnected</span></div>
+    </div>
+  </aside>
+
+  <!-- Safety assistant: Gemini severity triage + ElevenLabs voice -->
+  <aside id="assistant">
+    <div class="asst-orb" aria-hidden="true">
+      <div class="orb-ring r1"></div>
+      <div class="orb-ring r2"></div>
+      <div class="orb-core"></div>
+    </div>
+    <div class="asst-body">
+      <div class="asst-name">spotr. assist <span class="asst-status" id="asstStatus">standing by</span></div>
+      <div class="asst-caption" id="asstCaption">Monitoring all stations — hazards are triaged by Gemini and called out by voice.</div>
+    </div>
+    <div class="asst-actions">
+      <button id="asstMute" title="Mute voice">🔊</button>
+      <button id="asstTest" title="Play a test line">Test</button>
+    </div>
+  </aside>
+
+  <div id="toasts"></div>
+
+<script src="config.js"></script>
+<script src="data/samples.js"></script>
+<script src="app.js"></script>
+<script src="signal.js"></script>
+<script src="assistant.js"></script>
+<script src="lab.js"></script>
+<script src="bridge.js"></script>
+</body>
+</html>

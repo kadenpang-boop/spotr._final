@@ -1,0 +1,682 @@
+/* ================================================================
+   SPOTR — Facility Console
+
+   Two color families, kept strictly apart:
+
+   1. STATUS (meaning) — reserved, never used for decoration:
+        idle   (green)  — station free
+        active (blue)   — lift in progress
+        warn   (amber)  — auto-idle imminent / severity 1–2
+        alarm  (red)    — severity 3 / emergency
+   2. SURFACE (chrome) — warm graphite greys + a sand accent. Sand
+      carries brand and UI emphasis (wordmark, active tab, chips,
+      focus, dividers) so blue is never overloaded as "selected"
+      when it already means "lifting". Sand is desaturated and used
+      on text/edges only — never as a filled status dot — so it
+      cannot be mistaken for the vivid amber warn state.
+   ================================================================ */
+:root {
+  /* status */
+  --idle:    #16c784;
+  --active:  #2f80ed;
+  --warn:    #f2a900;
+  --alarm:   #ff3b3b;
+
+  /* sand accent */
+  --sand:      #c9ab81;
+  --sand-soft: #e0cbaa;
+  --sand-dim:  rgba(201, 171, 129, 0.42);
+  --sand-wash: rgba(201, 171, 129, 0.10);
+
+  /* warm graphite surfaces */
+  --bg:      #0b0a09;
+  --panel:   #161513;
+  --panel-2: #1b1917;
+  --line:    #2b2823;
+  --elev:    #201d1a;  /* inputs, buttons, chips */
+  --edge:    #37322c;  /* control borders */
+  --edge-hi: #4d463d;  /* control borders, hover */
+
+  --text:    #ece7df;  /* warm off-white */
+  --muted:   #8e867a;  /* warm grey */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+/* The scene background lives on <html> ONLY. If <body> also painted a
+   background, that block background would render above the negative
+   z-index ambient layers (#iconField, the dot grid) and hide them. */
+html {
+  min-height: 100%;
+  background:
+    radial-gradient(1100px 520px at 72% -12%, rgba(201, 171, 129, 0.10), transparent 62%),
+    radial-gradient(900px 640px at 4% 112%, rgba(47, 128, 237, 0.05), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+html, body {
+  min-height: 100%;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body { min-height: 100vh; background: transparent; }
+
+/* Background depth order, back to front:
+   dots (-3) → falling icons (-2) → station watermark (main's ::before,
+   inside main's z-index:1 stacking context) → content. */
+body::before {
+  content: "";
+  position: fixed; inset: 0; z-index: -3;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(201, 171, 129, 0.07) 1px, transparent 1px);
+  background-size: 30px 30px;
+  -webkit-mask-image: radial-gradient(120% 90% at 50% 40%, #000 40%, transparent 100%);
+          mask-image: radial-gradient(120% 90% at 50% 40%, #000 40%, transparent 100%);
+}
+
+/* ---------------- Ambient equipment particles ----------------
+   Three parallax depth layers of drifting equipment icons behind
+   the content. Each particle nests three independently-animated
+   elements so the motion composes organically:
+     .pt — constant vertical fall (linear)
+     .ps — slow horizontal sway  (ease-in-out, alternating)
+     .pi — gentle tilt wobble    (ease-in-out, alternating)
+   The container mask dissolves particles in at the top edge and
+   out at the bottom. Icons are the black equipment PNGs, inverted
+   and tinted warm sand; screen blending keeps any baked-in dark
+   backgrounds invisible on the dark page. */
+#iconField {
+  position: fixed; inset: 0; z-index: -2;
+  overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 78%, transparent 100%);
+          mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 78%, transparent 100%);
+}
+.pt {
+  position: absolute; top: 0; left: var(--x);
+  will-change: transform;
+  animation: p-fall var(--dur) linear var(--delay) infinite;
+}
+.ps {
+  will-change: transform;
+  animation: p-sway var(--sdur) ease-in-out var(--sdelay) infinite alternate;
+}
+.pi {
+  display: block;
+  width: var(--size); height: auto;
+  opacity: var(--op);
+  /* Same sand chain as the watermark — dim to MID grey before sepia, or the
+     R/G channels clamp and the tint comes out khaki instead of sand. */
+  filter: invert(1) brightness(0.5) sepia(1) saturate(1.3) hue-rotate(356deg) blur(var(--blur));
+  mix-blend-mode: screen;
+  animation: p-tilt var(--rdur) ease-in-out var(--rdelay) infinite alternate;
+}
+.l-far  { --blur: 1.7px; }
+.l-mid  { --blur: 0.7px; }
+.l-near { --blur: 0px; }
+@keyframes p-fall {
+  from { transform: translate3d(0, -16vh, 0); }
+  to   { transform: translate3d(0, 114vh, 0); }
+}
+@keyframes p-sway {
+  from { transform: translate3d(calc(var(--sway) * -1), 0, 0); }
+  to   { transform: translate3d(var(--sway), 0, 0); }
+}
+@keyframes p-tilt {
+  from { transform: rotate(calc(var(--tilt) * -1)); }
+  to   { transform: rotate(var(--tilt)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #iconField { display: none; }
+  .view.active, .view.active > * { animation: none; }
+}
+
+/* ---------------- Header + tabs ---------------- */
+header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 28px 0;
+  border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 10;
+  background: linear-gradient(180deg, var(--bg) 70%, rgba(11,10,9,0.85));
+  backdrop-filter: blur(4px);
+}
+.brand { padding-bottom: 16px; }
+/* The wordmark art sits in a 355x148 band inside a 500x500 transparent
+   canvas (bbox x71..425, y183..330), so the background is scaled and
+   offset to crop to exactly that band — no dead space around the mark.
+   Tinted sand with the same dim-then-sepia chain used elsewhere (a plain
+   invert would leave it white; sepia on white can't add chroma). */
+.brand-logo {
+  display: block;
+  width: 125px; height: 52px;
+  background: url("assets/spotr_logo.png") no-repeat;
+  background-size: 176px 176px;
+  background-position: -25px -64px;
+  filter: invert(1) brightness(0.5) sepia(1) saturate(1.3) hue-rotate(356deg) brightness(1.12);
+}
+.brand small {
+  display: block;
+  font-size: 10px; letter-spacing: 0.24em; font-weight: 600;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.head-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.head-tools { display: flex; align-items: center; gap: 10px; padding-top: 10px; }
+
+.occ-chip {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+  color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 5px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.occ-chip b { color: var(--text); font-size: 12px; }
+.occ-chip.live { border-color: rgba(47,128,237,0.45); }
+.occ-chip.live b { color: var(--active); }
+
+.clock {
+  font-size: 12px; font-weight: 700; color: var(--muted);
+  font-variant-numeric: tabular-nums; letter-spacing: 0.06em;
+  padding: 5px 2px 5px 10px;
+}
+
+.tabs { display: flex; gap: 4px; }
+.tab {
+  display: inline-flex; align-items: center; gap: 8px;
+  font: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0.06em;
+  color: var(--muted);
+  background: none; border: none;
+  border-bottom: 3px solid transparent;
+  padding: 12px 20px 14px;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+.tab:hover { color: var(--text); }
+/* sand, not blue: blue already means "lifting" on the cards */
+.tab.active { color: var(--text); border-bottom-color: var(--sand); }
+.tab-badge {
+  font-size: 10px; font-weight: 800;
+  color: #fff; background: var(--alarm);
+  border-radius: 999px; padding: 2px 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- Views ---------------- */
+main { position: relative; z-index: 1; padding: 26px 28px 170px; max-width: 1180px; margin: 0 auto; }
+.view { display: none; }
+/* The rise animates the view's CHILDREN, never .view itself: a transform on
+   .view would make it a containing block and yank its position:fixed
+   watermark (::before) out of the viewport mid-animation. */
+.view.active { display: block; animation: viewFade 0.4s ease; }
+.view.active > * { animation: viewRise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes viewFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes viewRise {
+  from { transform: translateY(12px); }
+  to   { transform: none; }
+}
+.view-title {
+  font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase;
+  color: var(--sand); font-weight: 700;
+  margin-bottom: 16px;
+}
+
+/* Per-tab watermarks: the matching silhouette, inverted to white
+   with a faint sand halo, drifting almost imperceptibly. Screen
+   blend keeps any baked background invisible on the dark page. */
+/* Tinted with a filter chain, NOT mask-image + a sand fill: Chrome blocks
+   mask-image on file:// URLs (opaque origin), and this page is opened
+   straight off disk — a mask would silently render nothing.
+   The chain: invert → white art; brightness must drop it to MID grey (~0.5,
+   not 0.85) or sepia clamps R and G at 255 and the result comes out khaki
+   (r≈g) instead of sand; sepia+saturate then warm it, and opacity + screen
+   blend bring the brightness back. */
+#view-bench.active::before, #view-squat.active::before {
+  content: "";
+  position: fixed; inset: 0; z-index: -1;
+  background: center 76% / min(84vmin, 760px) no-repeat;
+  filter: invert(1) brightness(0.5) sepia(1) saturate(1.3) hue-rotate(356deg)
+          drop-shadow(0 0 90px rgba(201, 171, 129, 0.45));
+  opacity: 0.62;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+#view-bench.active::before { background-image: url("assets/chestbg.png"); }
+#view-squat.active::before { background-image: url("assets/squatbg.png"); }
+
+/* ---------------- Station cards ---------------- */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+
+.card {
+  --c: var(--idle);
+  position: relative;
+  background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px 22px;
+  display: flex; flex-direction: column; gap: 16px;
+  min-height: 190px;
+  transition: transform 0.25s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.card:hover { transform: translateY(-3px); }
+.card.s-idle   { --c: var(--idle); }
+.card.s-idle:hover { border-color: var(--edge-hi); box-shadow: 0 16px 34px -22px rgba(0,0,0,0.9); }
+.card.s-active { --c: var(--active); border-color: rgba(47,128,237,0.4); box-shadow: 0 0 26px -12px var(--c); }
+.card.s-active:hover { box-shadow: 0 0 34px -10px var(--c); }
+
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.card-name { font-size: 16px; font-weight: 700; letter-spacing: 0.02em; }
+.card-sensor {
+  display: inline-block;
+  font-size: 9px; font-weight: 800; letter-spacing: 0.12em;
+  color: var(--muted);
+  border: 1px dashed var(--edge); border-radius: 5px;
+  padding: 3px 7px; margin-top: 7px;
+}
+.card-sensor.connected { color: var(--sand-soft); border-style: solid; border-color: var(--sand-dim); }
+.card-reset {
+  font: inherit; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+  color: var(--muted);
+  background: none; border: 1px solid var(--line); border-radius: 7px;
+  padding: 5px 10px; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.card-reset:hover { color: var(--text); border-color: var(--edge-hi); }
+
+.card-body { display: flex; align-items: center; gap: 18px; }
+.card-ind {
+  position: relative;
+  width: 52px; height: 52px; flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 20px 2px var(--c);
+  display: grid; place-items: center;
+}
+/* Machine glyph (bench / squat) inside the status disc. --ico is set per
+   station in app.js; brightness(0) forces the art to a solid dark shape
+   so it reads on both the green and blue disc. */
+.card-ind::after {
+  content: "";
+  width: 60%; height: 60%;
+  background: var(--ico) center / contain no-repeat;
+  filter: brightness(0);
+  opacity: 0.78;
+}
+.card.s-active .card-ind { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe {
+  0%, 100% { box-shadow: 0 0 14px 0 var(--c); }
+  50%      { box-shadow: 0 0 26px 5px var(--c); }
+}
+.card-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card-state { font-size: 23px; font-weight: 800; letter-spacing: 0.02em; color: var(--c); line-height: 1; }
+.card-meta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-meta b { color: var(--text); font-weight: 700; }
+
+/* Auto-idle countdown (visible while a lift is active) */
+.card-timer { display: flex; flex-direction: column; gap: 7px; margin-top: auto; }
+.ct-label {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--muted); font-weight: 600;
+}
+.ct-label b { font-size: 13px; letter-spacing: 0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.ct-bar {
+  height: 5px; border-radius: 999px;
+  background: var(--elev); overflow: hidden;
+}
+.ct-fill {
+  height: 100%; width: 0%;
+  border-radius: 999px;
+  background: var(--active);
+  transition: width 0.25s linear, background-color 0.4s ease;
+}
+.card-timer.near .ct-fill { background: var(--warn); }
+.card-timer.near .ct-label b { color: var(--warn); }
+
+/* ---------------- Alert log ---------------- */
+.log-tools { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip {
+  font: inherit; font-size: 13px; font-weight: 700;
+  color: var(--text); background: var(--elev);
+  border: 1px solid var(--edge); border-radius: 999px;
+  padding: 7px 15px; cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.chip:hover { background: var(--panel-2); border-color: var(--edge-hi); }
+.chip.active { border-color: var(--sand); color: var(--sand-soft); background: var(--sand-wash); }
+.log-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+
+.ghost-btn {
+  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
+  color: var(--muted);
+  background: none; border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 14px; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.ghost-btn:hover { color: var(--text); border-color: var(--edge-hi); }
+.ghost-btn.danger:hover { color: #ffb3b3; border-color: rgba(255,59,59,0.5); }
+
+.log {
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel);
+  max-height: 60vh; overflow-y: auto;
+}
+.log::-webkit-scrollbar { width: 10px; }
+.log::-webkit-scrollbar-track { background: transparent; }
+.log::-webkit-scrollbar-thumb {
+  background: var(--edge); border-radius: 8px;
+  border: 2px solid var(--panel);
+}
+.log::-webkit-scrollbar-thumb:hover { background: var(--edge-hi); }
+.log-row {
+  display: grid;
+  grid-template-columns: 118px 132px 112px 1fr 34px;
+  gap: 14px; align-items: center;
+  padding: 11px 12px 11px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.log-row:last-of-type { border-bottom: none; }
+.log-row.removing { opacity: 0; transform: translateX(14px); transition: opacity 0.22s ease, transform 0.22s ease; }
+.lg-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.lg-station { font-weight: 700; }
+.lg-type {
+  font-size: 9px; font-weight: 800; letter-spacing: 0.09em;
+  text-align: center; border-radius: 5px; padding: 4px 6px;
+  border: 1px solid transparent;
+}
+.lg-type.t-start  { color: #9cc3ff; background: rgba(47,128,237,0.12); border-color: rgba(47,128,237,0.45); }
+.lg-type.t-auto   { color: #ffd88a; background: rgba(242,169,0,0.12);  border-color: rgba(242,169,0,0.45); }
+.lg-type.t-long   { color: #ffb3b3; background: rgba(255,59,59,0.12);  border-color: rgba(255,59,59,0.45); }
+.lg-type.t-manual { color: var(--muted); background: rgba(255,255,255,0.05); border-color: var(--line); }
+.lg-detail { color: var(--text); }
+.lg-del {
+  font: inherit; font-size: 15px; line-height: 1;
+  color: var(--muted);
+  background: none; border: none; border-radius: 7px;
+  width: 28px; height: 28px; cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+.lg-del:hover { color: #ffb3b3; background: rgba(255,59,59,0.12); }
+.log-empty { padding: 26px 18px; color: var(--muted); font-size: 13px; }
+
+/* ---------------- Sensor simulator ---------------- */
+#sim {
+  position: fixed; right: 20px; bottom: 20px; z-index: 40;
+  width: 250px;
+  background: rgba(14, 17, 22, 0.92);
+  border: 1px solid var(--line); border-radius: 12px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+  overflow: hidden;
+}
+.sim-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%;
+  font: inherit; background: none; border: none; cursor: pointer;
+  padding: 13px 14px;
+}
+.sim-title {
+  font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--muted); font-weight: 700;
+  display: flex; align-items: center; gap: 7px; text-align: left;
+}
+.sim-title::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); flex: 0 0 auto; }
+.sim-caret { color: var(--muted); font-size: 11px; transition: transform 0.2s ease; }
+#sim.collapsed .sim-caret { transform: rotate(180deg); }
+.sim-body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+#sim.collapsed .sim-body { display: none; }
+
+#sim select {
+  width: 100%; font: inherit; font-size: 13px; font-weight: 600;
+  color: var(--text); background: var(--elev);
+  border: 1px solid var(--edge); border-radius: 8px;
+  padding: 9px 10px; cursor: pointer;
+}
+#sim .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#sim .btns button {
+  font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--text);
+  background: var(--elev); border: 1px solid var(--edge); border-radius: 8px;
+  padding: 10px 6px; cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.05s;
+}
+#sim .btns button:hover { background: var(--panel-2); border-color: var(--edge-hi); }
+#sim .btns button:active { transform: translateY(1px); }
+#simPulse { border-color: var(--active) !important; color: #cfe0ff !important; }
+#simAuto.running { border-color: var(--warn) !important; color: #ffe6a8 !important; }
+.sim-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 11px; color: var(--muted); font-weight: 600;
+}
+.sim-row select { width: auto !important; flex: 1; }
+
+/* ---------------- Signal Lab (in the simulator panel) ---------------- */
+.lab-divider {
+  margin-top: 6px; padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--sand); font-weight: 700;
+}
+.file-btn {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+  color: var(--text);
+  background: var(--elev); border: 1px solid var(--edge); border-radius: 8px;
+  padding: 10px 6px; cursor: pointer; text-align: center;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.file-btn:hover { background: var(--panel-2); border-color: var(--edge-hi); }
+#labStream.running { border-color: var(--warn) !important; color: #ffe6a8 !important; }
+.lab-readout {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  text-align: center;
+}
+.lab-readout .ro span {
+  display: block;
+  font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.lab-readout .ro span.hot { color: var(--alarm); }
+.lab-readout .ro label {
+  font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--muted); font-weight: 600;
+}
+.lab-progress {
+  height: 4px; border-radius: 999px; background: var(--elev); overflow: hidden;
+}
+.lab-progress div {
+  height: 100%; width: 0%;
+  background: var(--active); border-radius: 999px;
+  transition: width 0.2s linear;
+}
+
+/* ---------------- Pi bridge (in the simulator panel) ---------------- */
+#sim .btns.one { grid-template-columns: 1fr; }
+#sim input[type="text"] {
+  width: 100%; font: inherit; font-size: 12px; font-weight: 600;
+  color: var(--text); background: var(--elev);
+  border: 1px solid var(--edge); border-radius: 8px;
+  padding: 9px 10px;
+}
+#sim input[type="text"]::placeholder { color: var(--muted); font-weight: 500; }
+#brConnect.running { border-color: var(--idle) !important; color: #b8f0d8 !important; }
+.br-status {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 11px; font-weight: 600; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.br-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--muted);
+}
+.br-dot[data-state="wait"] { background: var(--warn); animation: brBlink 1s ease-in-out infinite; }
+.br-dot[data-state="on"]   { background: var(--idle); box-shadow: 0 0 8px rgba(22,199,132,0.6); }
+@keyframes brBlink { 50% { opacity: 0.3; } }
+
+/* ---------------- Hazard flash on station cards ---------------- */
+.card.hz-1 { border-color: rgba(242,169,0,0.55); }
+.card.hz-2 { border-color: var(--warn); animation: hzPulse2 1.4s ease-in-out infinite; }
+.card.hz-3 { border-color: var(--alarm); animation: hzPulse3 0.8s ease-in-out infinite; }
+@keyframes hzPulse2 {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(242,169,0,0); }
+  50%      { box-shadow: 0 0 34px -6px var(--warn); }
+}
+@keyframes hzPulse3 {
+  0%, 100% { box-shadow: 0 0 6px -2px var(--alarm); }
+  50%      { box-shadow: 0 0 44px -4px var(--alarm); }
+}
+
+/* ---------------- Severity badges in the alert log ---------------- */
+.lg-type.t-sev1 { color: #ffd88a; background: transparent;             border-color: rgba(242,169,0,0.5); }
+.lg-type.t-sev2 { color: #1a1400; background: var(--warn);             border-color: var(--warn); }
+.lg-type.t-sev3 { color: #fff;    background: var(--alarm);            border-color: #ff6b6b; }
+
+/* ---------------- Safety assistant dock ---------------- */
+#assistant {
+  position: fixed; left: 20px; bottom: 20px; z-index: 40;
+  width: 424px;
+  display: flex; align-items: center; gap: 17px;
+  background: rgba(22, 21, 19, 0.93);
+  border: 1px solid var(--line); border-radius: 16px;
+  padding: 17px 19px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+}
+/* Portrait bubble, not a circle: the assistant art is 376x512 (aspect 0.73),
+   so a vertical rounded rect frames the standing figure instead of cropping
+   its head and feet the way a circle did. Frame aspect (58/78 = 0.744) is
+   held just ABOVE the art's 0.734 — see the ::after note below. */
+.asst-orb { position: relative; width: 58px; height: 78px; flex: 0 0 auto; }
+.orb-core {
+  position: absolute; inset: 0;
+  border-radius: 20px;
+  background: radial-gradient(circle at 36% 26%, #9cc3ff, var(--active) 58%, #123a75);
+  box-shadow: 0 0 18px 1px rgba(47,128,237,0.65);
+  animation: orbBreathe 3.2s ease-in-out infinite;
+  display: grid; place-items: center;
+}
+/* The figure sits on the bubble, inverted to white. `cover` on the square
+   source crops it to a centred portrait slice — and because the art is
+   centred with ~68px of transparent padding either side, a box aspect at or
+   just above 0.734 crops away exactly that padding and nothing else, so the
+   figure fills the frame edge-to-edge without being clipped. Going NARROWER
+   than 0.734 would start cutting into the figure itself. */
+.orb-core::after {
+  content: "";
+  width: 84%; height: 82%;
+  background: url("assets/spotrassistant.png") center / cover no-repeat;
+  filter: invert(1) drop-shadow(0 1px 1px rgba(0,0,0,0.35));
+  opacity: 0.95;
+}
+.orb-ring {
+  position: absolute; inset: 0;
+  border: 1px solid rgba(47,128,237,0.55); border-radius: 20px;
+  opacity: 0;
+}
+@keyframes orbBreathe {
+  0%, 100% { transform: scale(1);    filter: brightness(1); }
+  50%      { transform: scale(1.07); filter: brightness(1.15); }
+}
+/* analyzing — amber thinking pulse */
+#assistant.analyzing .orb-core {
+  background: radial-gradient(circle at 34% 30%, #ffe6a8, var(--warn) 55%, #6b4a00);
+  box-shadow: 0 0 18px 1px rgba(242,169,0,0.6);
+  animation: orbThink 0.8s ease-in-out infinite;
+}
+@keyframes orbThink {
+  0%, 100% { transform: scale(0.94); }
+  50%      { transform: scale(1.1); }
+}
+/* speaking — expanding voice rings */
+#assistant.speaking .orb-ring { animation: orbRing 1.5s ease-out infinite; }
+#assistant.speaking .orb-ring.r2 { animation-delay: 0.75s; }
+@keyframes orbRing {
+  from { transform: scale(0.6); opacity: 0.9; }
+  to   { transform: scale(1.5); opacity: 0; }
+}
+#assistant.offline .orb-core {
+  background: radial-gradient(circle at 34% 30%, #7c7466, #4a443c 60%, #2b2823);
+  box-shadow: none; animation: none;
+}
+.asst-body { min-width: 0; flex: 1; }
+.asst-name {
+  font-size: 12.5px; font-weight: 800; letter-spacing: 0.16em;
+  color: var(--sand-soft);
+  display: flex; align-items: baseline; gap: 9px;
+}
+.asst-status {
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em;
+  color: var(--muted); text-transform: uppercase;
+}
+#assistant.analyzing .asst-status { color: var(--warn); }
+#assistant.speaking .asst-status { color: #9cc3ff; }
+.asst-caption {
+  margin-top: 6px;
+  font-size: 13px; line-height: 1.5; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#assistant.speaking .asst-caption { color: var(--text); }
+.asst-actions { display: flex; flex-direction: column; gap: 7px; }
+.asst-actions button {
+  font: inherit; font-size: 12px; font-weight: 700;
+  color: var(--muted);
+  background: var(--elev); border: 1px solid var(--edge); border-radius: 8px;
+  padding: 7px 11px; cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.asst-actions button:hover { color: var(--text); border-color: var(--edge-hi); }
+#assistant.muted #asstMute { color: var(--alarm); border-color: rgba(255,59,59,0.4); }
+
+/* ---------------- Toasts ---------------- */
+#toasts {
+  position: fixed; top: 104px; right: 18px; z-index: 60;
+  display: flex; flex-direction: column; gap: 12px;
+  width: min(360px, calc(100vw - 36px));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto; cursor: pointer;
+  border-radius: 12px; padding: 14px 16px;
+  border: 1px solid rgba(0,0,0,0.2);
+  box-shadow: 0 14px 40px rgba(0,0,0,0.5);
+  animation: toastIn 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.toast.out { animation: toastOut 0.3s ease forwards; }
+.toast-title { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; margin-bottom: 5px; }
+.toast-body { font-size: 12.5px; line-height: 1.4; }
+.toast-warn { background: var(--warn); color: #201800; }
+.toast-info { background: var(--panel-2); color: var(--text); border-color: rgba(47,128,237,0.5); }
+.toast-info .toast-title { color: #9cc3ff; }
+.toast-alarm {
+  background: var(--alarm); color: #fff;
+  border: 2px solid #fff3f3; padding: 16px 18px;
+  animation: toastIn 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2), alarmShake 0.9s ease-in-out infinite 0.3s;
+}
+.toast-alarm .toast-title { font-size: 14px; }
+@keyframes alarmShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+@keyframes toastIn  { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
+@keyframes toastOut { to { opacity: 0; transform: translateX(30px); } }
+
+/* ---------------- Responsive ---------------- */
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr; }
+  header { flex-direction: column; align-items: stretch; gap: 4px; }
+  .head-right { align-items: flex-start; }
+  .log-row { grid-template-columns: 90px 1fr 34px; row-gap: 6px; }
+  .log-row .lg-type, .log-row .lg-detail { grid-column: 1 / -2; }
+  #sim { left: 20px; right: 20px; width: auto; bottom: 128px; }
+  #assistant { left: 20px; right: 20px; width: auto; }
+}
